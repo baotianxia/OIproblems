@@ -28,6 +28,8 @@ const api = {
       ipcRenderer.invoke('part:create', params),
     rename: (params: { id: number; title: string }) =>
       ipcRenderer.invoke('part:rename', params),
+    reorder: (params: { items: { id: number; sortOrder: number }[] }) =>
+      ipcRenderer.invoke('part:reorder', params),
     delete: (params: { id: number }) =>
       ipcRenderer.invoke('part:delete', params),
     batchDelete: (params: { ids: number[] }) =>

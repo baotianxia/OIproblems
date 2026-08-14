@@ -8,6 +8,8 @@ interface Props {
   type: 'folder' | 'sheet'
   itemName: string
   excludeId?: number
+  excludeIds?: number[]
+  multi?: boolean
   onClose: () => void
   onConfirm: (parentId: number | null) => Promise<{ success: boolean; error?: string }>
 }
@@ -16,7 +18,7 @@ interface FolderNode extends DataNode {
   id: number
 }
 
-export default function MoveModal({ visible, type, itemName, excludeId, onClose, onConfirm }: Props): JSX.Element {
+export default function MoveModal({ visible, type, itemName, excludeId, excludeIds, multi, onClose, onConfirm }: Props): JSX.Element {
   const [folders, setFolders] = useState<FolderItem[]>([])
   const [loading, setLoading] = useState(false)
   const [confirmTarget, setConfirmTarget] = useState<{ target: number | null; title: string } | null>(null)
@@ -64,11 +66,13 @@ export default function MoveModal({ visible, type, itemName, excludeId, onClose,
   }, [visible, buildTree])
 
   const isExcluded = (f: FolderItem): boolean => {
-    if (type !== 'folder' || excludeId == null) return false
+    if (type !== 'folder' || (excludeId == null && (!excludeIds || excludeIds.length === 0))) return false
     if (f.id === excludeId) return true
+    if (excludeIds?.includes(f.id)) return true
     let pid = f.parent_id
     while (pid != null) {
       if (pid === excludeId) return true
+      if (excludeIds?.includes(pid)) return true
       pid = folders.find(x => x.id === pid)?.parent_id ?? null
     }
     return false
@@ -115,7 +119,7 @@ export default function MoveModal({ visible, type, itemName, excludeId, onClose,
 
   return (
     <Modal
-      title={`移动${type === 'folder' ? '文件夹' : '题单"${itemName}"'}`}
+      title={multi ? `移动 ${itemName} 到...` : `移动${type === 'folder' ? '文件夹' : `题单"${itemName}"`}`}
       open={visible}
       onCancel={onClose}
       onOk={handleConfirm}

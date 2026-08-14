@@ -25,6 +25,7 @@ interface ApiType {
   part: {
     create(params: { title: string; sheetId: number }): Promise<{ id: number }>
     rename(params: { id: number; title: string }): Promise<{ success: boolean }>
+    reorder(params: { items: { id: number; sortOrder: number }[] }): Promise<{ success: boolean }>
     delete(params: { id: number }): Promise<{ success: boolean }>
     batchDelete(params: { ids: number[] }): Promise<{ success: boolean }>
   }

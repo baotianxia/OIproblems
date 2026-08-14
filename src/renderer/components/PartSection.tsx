@@ -1,9 +1,11 @@
 import { useState } from 'react'
-import { Typography, Button, Input, Modal, message, Popconfirm, Checkbox, theme } from 'antd'
-import { PlusOutlined, EditOutlined, DeleteOutlined } from '@ant-design/icons'
+import { Typography, Button, Input, Modal, message, Popconfirm, Checkbox, theme, Tooltip } from 'antd'
+import { PlusOutlined, EditOutlined, DeleteOutlined, HolderOutlined, ArrowUpOutlined, ArrowDownOutlined } from '@ant-design/icons'
 import { submitOnEnter } from '../utils'
 import { AutoFocusInput } from './AutoFocusInput'
 import ProblemList from './ProblemList'
+import { useSortable } from '@dnd-kit/sortable'
+import { CSS } from '@dnd-kit/utilities'
 
 interface Props {
   part: PartItem & { problems: ProblemItem[]; totalProblems: number; completedProblems: number }
@@ -21,13 +23,19 @@ interface Props {
   selectedProblemIds?: Set<number>
   onTogglePart?: (partId: number) => void
   onToggleProblem?: (problemId: number) => void
+  index?: number
+  total?: number
+  onMoveUp?: (partId: number) => void
+  onMoveDown?: (partId: number) => void
 }
 
-export default function PartSection({ part, onRefresh, onAddProblem, selected, highlighted, domRef, highlightedProblemId, onHighlightDone, highlightKey, onSelect, selectMode, partSelected, selectedProblemIds, onTogglePart, onToggleProblem }: Props): JSX.Element {
+export default function PartSection({ part, onRefresh, onAddProblem, selected, highlighted, domRef, highlightedProblemId, onHighlightDone, highlightKey, onSelect, selectMode, partSelected, selectedProblemIds, onTogglePart, onToggleProblem, index, total, onMoveUp, onMoveDown }: Props): JSX.Element {
   const { token } = theme.useToken()
   const [collapsed, setCollapsed] = useState(false)
   const rate = part.totalProblems > 0
     ? Math.round((part.completedProblems / part.totalProblems) * 100) : 0
+
+  const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: part.id, disabled: !!selectMode })
 
   const handleRename = () => {
     let newTitle = ''
@@ -61,9 +69,13 @@ export default function PartSection({ part, onRefresh, onAddProblem, selected, h
 
   return (
     <div
-      ref={domRef}
+      ref={el => { domRef?.(el); setNodeRef(el) }}
       id={`part-${part.id}`}
-      onClick={(e) => { e.stopPropagation(); if (!selectMode) onSelect?.(part.id, part.title) }}
+      onClick={(e) => {
+        e.stopPropagation()
+        if ((e.target as HTMLElement).closest('.row-handle')) return
+        if (!selectMode) onSelect?.(part.id, part.title)
+      }}
       style={{
         marginBottom: 16,
         border: `2px solid ${selected ? token.colorPrimary : token.colorBorderSecondary}`,
@@ -71,7 +83,11 @@ export default function PartSection({ part, onRefresh, onAddProblem, selected, h
         padding: 12,
         background: highlighted ? token.colorPrimaryBg : undefined,
         cursor: 'pointer',
-        transition: 'border-color 0.2s, background 0.2s'
+        transition: ['border-color 0.2s, background 0.2s', transition].filter(Boolean).join(', '),
+        transform: CSS.Transform.toString(transform),
+        opacity: isDragging ? 0.5 : 1,
+        zIndex: isDragging ? 10 : undefined,
+        position: 'relative'
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -82,6 +98,16 @@ export default function PartSection({ part, onRefresh, onAddProblem, selected, h
             className={selectMode ? 'select-mode' : ''}
             style={{ marginRight: 8 }}
           />
+        )}
+        {!selectMode && (
+          <span
+            {...attributes}
+            {...listeners}
+            className="row-handle"
+            style={{ cursor: 'grab', display: 'inline-flex', marginRight: 8, color: token.colorTextTertiary }}
+          >
+            <HolderOutlined />
+          </span>
         )}
         <div
           style={{ cursor: 'pointer', userSelect: 'none', flex: 1 }}
@@ -97,6 +123,16 @@ export default function PartSection({ part, onRefresh, onAddProblem, selected, h
           )}
         </div>
         <div>
+          {!selectMode && (
+            <>
+              <Tooltip title="上移">
+                <Button type="text" size="small" icon={<ArrowUpOutlined />} disabled={index === 0} onClick={() => onMoveUp?.(part.id)} />
+              </Tooltip>
+              <Tooltip title="下移">
+                <Button type="text" size="small" icon={<ArrowDownOutlined />} disabled={index === (total ?? 1) - 1} onClick={() => onMoveDown?.(part.id)} />
+              </Tooltip>
+            </>
+          )}
           <Button type="text" size="small" icon={<PlusOutlined />} onClick={onAddProblem}>添加题目</Button>
           <Button type="text" size="small" icon={<EditOutlined />} onClick={handleRename} />
           <Popconfirm title="确认删除此 Part？内部的题目也将被删除" onConfirm={handleDelete}>

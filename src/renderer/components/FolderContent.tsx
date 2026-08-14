@@ -27,7 +27,14 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
   const [selectedFolderIds, setSelectedFolderIds] = useState<Set<number>>(new Set())
   const [selectedSheetIds, setSelectedSheetIds] = useState<Set<number>>(new Set())
   const { selectNode, refreshTree, isDark, bumpDataVersion, contentReloadSignal } = useAppContext()
-  const [moveTarget, setMoveTarget] = useState<{ type: 'folder' | 'sheet'; id: number; name: string; parentId?: number | null } | null>(null)
+  const [moveTarget, setMoveTarget] = useState<{
+    type: 'folder' | 'sheet'
+    id?: number
+    name: string
+    parentId?: number | null
+    folderIds?: number[]
+    sheetIds?: number[]
+  } | null>(null)
 
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
@@ -58,6 +65,26 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
   const handleMoveConfirm = async (parentId: number | null) => {
     const target = moveTarget
     if (!target) return { success: false, error: '未选择目标' }
+    if (target.folderIds || target.sheetIds) {
+      for (const id of target.folderIds ?? []) {
+        const r = await window.api.folder.move({ id, parentId })
+        if (!r.success) return r
+      }
+      for (const id of target.sheetIds ?? []) {
+        const r = await window.api.sheet.move({ id, folderId: parentId })
+        if (!r.success) return r
+      }
+      if (target.folderIds?.length || target.sheetIds?.length) {
+        message.success('移动完成')
+        setSelectMode(false)
+        setSelectedFolderIds(new Set())
+        setSelectedSheetIds(new Set())
+        await refreshTree()
+        await loadData()
+      }
+      return { success: true }
+    }
+    if (target.id == null) return { success: false, error: '未选择目标' }
     if (parentId === target.parentId) return { success: false, error: '目标与当前位置相同' }
     const result = target.type === 'folder'
       ? await window.api.folder.move({ id: target.id, parentId })
@@ -333,6 +360,21 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
     })
   }
 
+  const handleBatchMove = () => {
+    const folderIds = [...selectedFolderIds]
+    const sheetIds = [...selectedSheetIds]
+    if (folderIds.length + sheetIds.length === 0) {
+      message.info('未选择任何内容')
+      return
+    }
+    setMoveTarget({
+      type: 'folder',
+      folderIds,
+      sheetIds,
+      name: `所选内容（${folderIds.length + sheetIds.length} 项）`
+    })
+  }
+
   const handleBatchDelete = async () => {
     const total = selectedFolderIds.size + selectedSheetIds.size
     if (total === 0) { message.info('未选择任何内容'); return }
@@ -555,6 +597,7 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
           <Space>
             <Button size="small" icon={<CheckSquareOutlined />} onClick={() => { subFolders.forEach(f => setSelectedFolderIds(prev => new Set(prev).add(f.id))); sheets.forEach(s => setSelectedSheetIds(prev => new Set(prev).add(s.id))) }}>全选</Button>
             <Button size="small" onClick={() => { setSelectedFolderIds(new Set()); setSelectedSheetIds(new Set()) }}>取消选择</Button>
+            <Button size="small" icon={<ArrowUpOutlined />} onClick={handleBatchMove}>移动到...</Button>
             <Button size="small" danger icon={<DeleteOutlined />} onClick={handleBatchDelete}>删除</Button>
           </Space>
         </div>
@@ -563,7 +606,9 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
         visible={!!moveTarget}
         type={moveTarget?.type ?? 'folder'}
         itemName={moveTarget?.name ?? ''}
-        excludeId={moveTarget?.type === 'folder' ? moveTarget.id : undefined}
+        excludeId={!moveTarget?.folderIds && !moveTarget?.sheetIds && moveTarget?.type === 'folder' ? moveTarget?.id : undefined}
+        excludeIds={moveTarget?.folderIds && moveTarget.folderIds.length > 0 ? moveTarget.folderIds : undefined}
+        multi={!!moveTarget?.folderIds || !!moveTarget?.sheetIds}
         onClose={() => setMoveTarget(null)}
         onConfirm={handleMoveConfirm}
       />

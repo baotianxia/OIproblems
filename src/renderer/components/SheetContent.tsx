@@ -9,6 +9,9 @@ import ProblemList from './ProblemList'
 import PartSection from './PartSection'
 import MarkdownImport from './MarkdownImport'
 import { useAppContext } from '../context/AppContext'
+import { DndContext, closestCenter, PointerSensor, useSensor, useSensors } from '@dnd-kit/core'
+import type { DragEndEvent } from '@dnd-kit/core'
+import { SortableContext, verticalListSortingStrategy, arrayMove } from '@dnd-kit/sortable'
 
 interface Props {
   sheetId: number
@@ -28,6 +31,7 @@ export default function SheetContent({ sheetId, activePartId, highlightProblemId
   const [selectedPartIds, setSelectedPartIds] = useState<Set<number>>(new Set())
   const { refreshTree, selectNode, isDark, selectedNode, bumpDataVersion, contentReloadSignal } = useAppContext()
   const partRefs = useRef<Record<number, HTMLDivElement | null>>({})
+  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }))
 
   const loadData = useCallback(async () => {
     const result = await window.api.sheet.getById({ id: sheetId })
@@ -115,6 +119,32 @@ export default function SheetContent({ sheetId, activePartId, highlightProblemId
     }
     return () => { cancelled = true }
   }, [data, sheetId])
+
+  const handlePartDragEnd = useCallback((event: DragEndEvent) => {
+    if (!data) return
+    const { active, over } = event
+    if (!over || active.id === over.id) return
+    const oldIndex = data.parts.findIndex(p => p.id === active.id)
+    const newIndex = data.parts.findIndex(p => p.id === over.id)
+    if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return
+    const next = arrayMove(data.parts, oldIndex, newIndex)
+    setData({ ...data, parts: next })
+    window.api.part.reorder({ items: next.map((p, i) => ({ id: p.id, sortOrder: i })) })
+    loadData()
+    refreshTree()
+  }, [data, loadData, refreshTree])
+
+  const handlePartMove = useCallback(async (partId: number, dir: -1 | 1) => {
+    if (!data) return
+    const idx = data.parts.findIndex(p => p.id === partId)
+    const nextIdx = idx + dir
+    if (idx < 0 || nextIdx < 0 || nextIdx >= data.parts.length) return
+    const next = arrayMove(data.parts, idx, nextIdx)
+    setData({ ...data, parts: next })
+    await window.api.part.reorder({ items: next.map((p, i) => ({ id: p.id, sortOrder: i })) })
+    loadData()
+    refreshTree()
+  }, [data, loadData, refreshTree])
 
   const handleTogglePart = useCallback((partId: number) => {
     const part = data?.parts.find(p => p.id === partId)
@@ -401,26 +431,34 @@ export default function SheetContent({ sheetId, activePartId, highlightProblemId
       {renderDescription()}
 
       {hasParts ? (
-        data.parts.map(part => (
-          <PartSection
-            key={part.id}
-            part={part}
-            onRefresh={() => { loadData(); refreshTree() }}
-            onAddProblem={() => handleAddPartProblem(part.id)}
-            selected={part.id === activePartId}
-            highlighted={part.id === highlightedPartId}
-            domRef={el => { partRefs.current[part.id] = el }}
-            highlightedProblemId={highlightedProblemId}
-            onHighlightDone={() => setHighlightedProblemId(null)}
-            highlightKey={highlightKey}
-            onSelect={(id, title) => onSelectPart?.(id, title)}
-            selectMode={selectMode}
-            partSelected={selectedPartIds.has(part.id)}
-            selectedProblemIds={selectedProblemIds}
-            onTogglePart={handleTogglePart}
-            onToggleProblem={handleToggleProblem}
-          />
-        ))
+        <DndContext sensors={sensors} collisionDetection={closestCenter} onDragEnd={handlePartDragEnd}>
+          <SortableContext items={data.parts.map(p => p.id)} strategy={verticalListSortingStrategy}>
+            {data.parts.map((part, index) => (
+              <PartSection
+                key={part.id}
+                part={part}
+                onRefresh={() => { loadData(); refreshTree() }}
+                onAddProblem={() => handleAddPartProblem(part.id)}
+                selected={part.id === activePartId}
+                highlighted={part.id === highlightedPartId}
+                domRef={el => { partRefs.current[part.id] = el }}
+                highlightedProblemId={highlightedProblemId}
+                onHighlightDone={() => setHighlightedProblemId(null)}
+                highlightKey={highlightKey}
+                onSelect={(id, title) => onSelectPart?.(id, title)}
+                selectMode={selectMode}
+                partSelected={selectedPartIds.has(part.id)}
+                selectedProblemIds={selectedProblemIds}
+                onTogglePart={handleTogglePart}
+                onToggleProblem={handleToggleProblem}
+                index={index}
+                total={data.parts.length}
+                onMoveUp={id => handlePartMove(id, -1)}
+                onMoveDown={id => handlePartMove(id, 1)}
+              />
+            ))}
+          </SortableContext>
+        </DndContext>
       ) : null}
 
       {data.directProblems.length > 0 ? (

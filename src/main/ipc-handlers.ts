@@ -227,6 +227,15 @@ export function registerIpcHandlers(): void {
     return { success: true }
   })
 
+  ipcMain.handle('part:reorder', (_e, { items }: { items: { id: number; sortOrder: number }[] }) => {
+    const stmt = db.prepare('UPDATE parts SET sort_order = ? WHERE id = ?')
+    const transaction = db.transaction(() => {
+      for (const item of items) stmt.run(item.sortOrder, item.id)
+    })
+    transaction()
+    return { success: true }
+  })
+
   ipcMain.handle('part:delete', (_e, { id }: { id: number }) => {
     const snapshot: any[] = []
     db.transaction(() => {
