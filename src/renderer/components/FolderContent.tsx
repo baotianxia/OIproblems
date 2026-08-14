@@ -75,7 +75,6 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
         if (!r.success) return r
       }
       if (target.folderIds?.length || target.sheetIds?.length) {
-        message.success('移动完成')
         setSelectMode(false)
         setSelectedFolderIds(new Set())
         setSelectedSheetIds(new Set())
@@ -367,9 +366,13 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
       message.info('未选择任何内容')
       return
     }
+    const topFolderIds = folderIds.filter(id => {
+      const f = subFolders.find(x => x.id === id)
+      return !(f && f.parent_id != null && folderIds.includes(f.parent_id))
+    })
     setMoveTarget({
       type: 'folder',
-      folderIds,
+      folderIds: topFolderIds,
       sheetIds,
       name: `所选内容（${folderIds.length + sheetIds.length} 项）`
     })
