@@ -235,7 +235,10 @@ export default function SheetContent({ sheetId, activePartId, highlightProblemId
         />
       ),
       onOk: async () => {
-        if (!title.trim()) return
+        if (!title.trim()) {
+          message.warning('名称不能为空')
+          return false
+        }
         await window.api.part.create({ title: title.trim(), sheetId })
         await loadData()
         await refreshTree()
@@ -258,7 +261,10 @@ export default function SheetContent({ sheetId, activePartId, highlightProblemId
         />
       ),
       onOk: async () => {
-        if (!name.trim()) return
+        if (!name.trim()) {
+          message.warning('名称不能为空')
+          return false
+        }
         await window.api.problem.create({ name: name.trim(), sheetId })
         await loadData()
         message.success('题目已创建')
@@ -280,7 +286,10 @@ export default function SheetContent({ sheetId, activePartId, highlightProblemId
         />
       ),
       onOk: async () => {
-        if (!name.trim()) return
+        if (!name.trim()) {
+          message.warning('名称不能为空')
+          return false
+        }
         await window.api.problem.create({ name: name.trim(), partId })
         await loadData()
         message.success('题目已创建')

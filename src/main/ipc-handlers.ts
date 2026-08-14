@@ -216,8 +216,9 @@ export function registerIpcHandlers(): void {
   })
 
   ipcMain.handle('part:create', (_e, { title, sheetId }: { title: string; sheetId: number }) => {
-    const stmt = db.prepare('INSERT INTO parts (title, sheet_id) VALUES (?, ?)')
-    const result = stmt.run(title, sheetId)
+    const last = db.prepare('SELECT COALESCE(MAX(sort_order), -1) as m FROM parts WHERE sheet_id = ?').get(sheetId) as { m: number }
+    const stmt = db.prepare('INSERT INTO parts (title, sheet_id, sort_order) VALUES (?, ?, ?)')
+    const result = stmt.run(title, sheetId, last.m + 1)
     return { id: Number(result.lastInsertRowid) }
   })
 
@@ -292,10 +293,15 @@ export function registerIpcHandlers(): void {
   })
 
   ipcMain.handle('problem:bulkCreate', (_e, { names, partId, sheetId }: { names: string[]; partId?: number; sheetId?: number }) => {
-    const stmt = db.prepare('INSERT INTO problems (name, part_id, sheet_id) VALUES (?, ?, ?)')
+    const last = (partId != null
+      ? db.prepare('SELECT COALESCE(MAX(sort_order), -1) as m FROM problems WHERE part_id = ?').get(partId)
+      : db.prepare('SELECT COALESCE(MAX(sort_order), -1) as m FROM problems WHERE sheet_id = ? AND part_id IS NULL').get(sheetId)) as { m: number }
+    let next = last.m + 1
+    const stmt = db.prepare('INSERT INTO problems (name, part_id, sheet_id, sort_order, drag_order) VALUES (?, ?, ?, ?, ?)')
     const transaction = db.transaction(() => {
       for (const name of names) {
-        stmt.run(name, partId ?? null, sheetId ?? null)
+        stmt.run(name, partId ?? null, sheetId ?? null, next, next)
+        next++
       }
     })
     transaction()
@@ -416,11 +422,25 @@ export function registerIpcHandlers(): void {
     const sheet = db.prepare('SELECT * FROM sheets WHERE id = ?').get(id) as SheetRow | undefined
     if (!sheet) return null
     const partsList = db.prepare('SELECT * FROM parts WHERE sheet_id = ? ORDER BY sort_order, id').all(id) as PartRow[]
-    const directProblems = db.prepare('SELECT * FROM problems WHERE sheet_id = ? AND part_id IS NULL ORDER BY sort_order, id').all(id) as ProblemRow[]
+    const allProblems = db.prepare(`
+      SELECT * FROM problems
+      WHERE sheet_id = ? OR part_id IN (SELECT id FROM parts WHERE sheet_id = ?)
+      ORDER BY sort_order, id
+    `).all(id, id) as ProblemRow[]
+    const problemsByPart = new Map<number, ProblemRow[]>()
+    const directProblems: ProblemRow[] = []
+    for (const p of allProblems) {
+      if (p.part_id != null) {
+        if (!problemsByPart.has(p.part_id)) problemsByPart.set(p.part_id, [])
+        problemsByPart.get(p.part_id)!.push(p)
+      } else {
+        directProblems.push(p)
+      }
+    }
     let totalProblems = 0
     let completedProblems = 0
     for (const part of partsList) {
-      const probs = db.prepare('SELECT * FROM problems WHERE part_id = ? ORDER BY sort_order, id').all(part.id) as ProblemRow[]
+      const probs = problemsByPart.get(part.id) ?? []
       ;(part as any).problems = probs
       const pTotal = probs.length
       const pCompleted = probs.filter(p => p.completed).length
@@ -441,29 +461,22 @@ export function registerIpcHandlers(): void {
   })
 
   ipcMain.handle('stats:folder', (_e, { id }: { id: number }) => {
-    const folderIds = (db.prepare(`
-      WITH RECURSIVE cte AS (
+    const row = db.prepare(`
+      WITH RECURSIVE folder_tree AS (
         SELECT id FROM folders WHERE id = ?
         UNION ALL
-        SELECT f.id FROM folders f JOIN cte ON f.parent_id = cte.id
+        SELECT f.id FROM folders f JOIN folder_tree ft ON f.parent_id = ft.id
+      ),
+      sid AS (
+        SELECT id FROM sheets WHERE folder_id IN (SELECT id FROM folder_tree)
       )
-      SELECT id FROM cte
-    `).all(id) as { id: number }[]).map(r => r.id)
+      SELECT COUNT(*) AS total, COALESCE(SUM(completed), 0) AS completed
+      FROM problems
+      WHERE sheet_id IN (SELECT id FROM sid)
+         OR part_id IN (SELECT id FROM parts WHERE sheet_id IN (SELECT id FROM sid))
+    `).get(id) as { total: number; completed: number }
 
-    let totalProblems = 0
-    let completedProblems = 0
-
-    for (const fid of folderIds) {
-      const sheetIds = (db.prepare('SELECT id FROM sheets WHERE folder_id = ?').all(fid) as { id: number }[]).map(r => r.id)
-      for (const sid of sheetIds) {
-        const t = (db.prepare('SELECT COUNT(*) as c FROM problems WHERE sheet_id = ? OR part_id IN (SELECT id FROM parts WHERE sheet_id = ?)').get(sid, sid) as any).c
-        const c = (db.prepare('SELECT COUNT(*) as c FROM problems WHERE completed = 1 AND (sheet_id = ? OR part_id IN (SELECT id FROM parts WHERE sheet_id = ?))').get(sid, sid) as any).c
-        totalProblems += t
-        completedProblems += c
-      }
-    }
-
-    return { totalProblems, completedProblems }
+    return { totalProblems: row.total, completedProblems: row.completed }
   })
 
   ipcMain.handle('ui:get', (_e, key: string) => {
@@ -624,6 +637,10 @@ export function registerIpcHandlers(): void {
       currentDescription = ''
     }
 
+    const nextSort = (table: 'folders' | 'sheets' | 'parts' | 'problems', whereSql: string, params: unknown[]): number => {
+      return (db.prepare(`SELECT COALESCE(MAX(sort_order), -1) AS m FROM ${table} WHERE ${whereSql}`).get(...params) as { m: number }).m + 1
+    }
+
     const transaction = db.transaction(() => {
       for (const rawLine of lines) {
         const line = rawLine.trimEnd()
@@ -652,7 +669,8 @@ export function registerIpcHandlers(): void {
               if (existing) {
                 parentId = existing.id
               } else {
-                const ins = db.prepare('INSERT INTO folders (name, parent_id) VALUES (?, ?)').run(trimmed, parentId)
+                const so = nextSort('folders', 'parent_id IS ?', [parentId])
+                const ins = db.prepare('INSERT INTO folders (name, parent_id, sort_order, drag_order) VALUES (?, ?, ?, ?)').run(trimmed, parentId, so, so)
                 parentId = Number(ins.lastInsertRowid)
               }
             }
@@ -673,7 +691,8 @@ export function registerIpcHandlers(): void {
             if (existing) {
               currentSheetId = existing.id
             } else {
-              const ins = db.prepare('INSERT INTO sheets (name, folder_id) VALUES (?, ?)').run(title, currentFolderId)
+              const so = nextSort('sheets', 'folder_id IS ?', [currentFolderId])
+              const ins = db.prepare('INSERT INTO sheets (name, folder_id, sort_order, drag_order) VALUES (?, ?, ?, ?)').run(title, currentFolderId, so, so)
               currentSheetId = Number(ins.lastInsertRowid)
             }
             lastEntityType = 'sheet'
@@ -685,7 +704,8 @@ export function registerIpcHandlers(): void {
             if (existing) {
               currentPartId = existing.id
             } else {
-              const ins = db.prepare('INSERT INTO parts (title, sheet_id) VALUES (?, ?)').run(title, currentSheetId)
+              const so = nextSort('parts', 'sheet_id = ?', [currentSheetId])
+              const ins = db.prepare('INSERT INTO parts (title, sheet_id, sort_order) VALUES (?, ?, ?)').run(title, currentSheetId, so)
               currentPartId = Number(ins.lastInsertRowid)
             }
           }
@@ -698,9 +718,11 @@ export function registerIpcHandlers(): void {
           const name = listMatch[2].trim()
           if (name) {
             if (currentPartId !== null) {
-              db.prepare('INSERT INTO problems (name, part_id, completed) VALUES (?, ?, ?)').run(name, currentPartId, completed)
+              const so = nextSort('problems', 'part_id = ?', [currentPartId])
+              db.prepare('INSERT INTO problems (name, part_id, sort_order, drag_order, completed) VALUES (?, ?, ?, ?, ?)').run(name, currentPartId, so, so, completed)
             } else if (currentSheetId !== null) {
-              db.prepare('INSERT INTO problems (name, sheet_id, completed) VALUES (?, ?, ?)').run(name, currentSheetId, completed)
+              const so = nextSort('problems', 'sheet_id = ? AND part_id IS NULL', [currentSheetId])
+              db.prepare('INSERT INTO problems (name, sheet_id, sort_order, drag_order, completed) VALUES (?, ?, ?, ?, ?)').run(name, currentSheetId, so, so, completed)
             }
           }
           continue
@@ -709,12 +731,13 @@ export function registerIpcHandlers(): void {
         if (currentSheetId === null && currentPartId === null) continue
         const trimmed = line.trim()
         if (!trimmed) continue
-        db.prepare('INSERT INTO problems (name, part_id, sheet_id, completed) VALUES (?, ?, ?, ?)').run(
-          trimmed,
-          currentPartId,
-          currentPartId ? null : currentSheetId,
-          0
-        )
+        if (currentPartId !== null) {
+          const so = nextSort('problems', 'part_id = ?', [currentPartId])
+          db.prepare('INSERT INTO problems (name, part_id, sort_order, drag_order, completed) VALUES (?, ?, ?, ?, ?)').run(trimmed, currentPartId, so, so, 0)
+        } else {
+          const so = nextSort('problems', 'sheet_id = ? AND part_id IS NULL', [currentSheetId])
+          db.prepare('INSERT INTO problems (name, sheet_id, sort_order, drag_order, completed) VALUES (?, ?, ?, ?, ?)').run(trimmed, currentSheetId, so, so, 0)
+        }
       }
       flushDescription()
     })
@@ -747,19 +770,19 @@ export function registerIpcHandlers(): void {
       db.transaction(() => {
         const insertFolders = byTable.folders.sort((a, b) => a.id - b.id)
         for (const d of insertFolders) {
-          db.prepare('INSERT OR IGNORE INTO folders (id, name, description, parent_id, sort_order) VALUES (?, ?, ?, ?, ?)').run(d.id, d.name, d.description || '', d.parent_id, d.sort_order || 0)
+          db.prepare('INSERT OR IGNORE INTO folders (id, name, description, parent_id, sort_order, drag_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(d.id, d.name, d.description || '', d.parent_id, d.sort_order || 0, d.drag_order || 0, d.created_at ?? null)
         }
         const insertSheets = byTable.sheets.sort((a, b) => a.id - b.id)
         for (const d of insertSheets) {
-          db.prepare('INSERT OR IGNORE INTO sheets (id, name, description, folder_id, sort_order) VALUES (?, ?, ?, ?, ?)').run(d.id, d.name, d.description || '', d.folder_id, d.sort_order || 0)
+          db.prepare('INSERT OR IGNORE INTO sheets (id, name, description, folder_id, sort_order, drag_order, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)').run(d.id, d.name, d.description || '', d.folder_id, d.sort_order || 0, d.drag_order || 0, d.created_at ?? null)
         }
         const insertParts = byTable.parts.sort((a, b) => a.id - b.id)
         for (const d of insertParts) {
-          db.prepare('INSERT OR IGNORE INTO parts (id, title, sheet_id, sort_order) VALUES (?, ?, ?, ?)').run(d.id, d.title, d.sheet_id, d.sort_order || 0)
+          db.prepare('INSERT OR IGNORE INTO parts (id, title, sheet_id, sort_order, created_at) VALUES (?, ?, ?, ?, ?)').run(d.id, d.title, d.sheet_id, d.sort_order || 0, d.created_at ?? null)
         }
         const insertProblems = byTable.problems.sort((a, b) => a.id - b.id)
         for (const d of insertProblems) {
-          db.prepare('INSERT OR IGNORE INTO problems (id, name, part_id, sheet_id, sort_order, completed) VALUES (?, ?, ?, ?, ?, ?)').run(d.id, d.name, d.part_id, d.sheet_id, d.sort_order || 0, d.completed || 0)
+          db.prepare('INSERT OR IGNORE INTO problems (id, name, part_id, sheet_id, sort_order, drag_order, completed, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)').run(d.id, d.name, d.part_id, d.sheet_id, d.sort_order || 0, d.drag_order || 0, d.completed || 0, d.created_at ?? null)
         }
       })()
       db.pragma('foreign_keys = ON')

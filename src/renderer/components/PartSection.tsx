@@ -42,7 +42,10 @@ export default function PartSection({ part, onRefresh, onAddProblem, selected, h
         />
       ),
       onOk: async () => {
-        if (!newTitle.trim()) return
+        if (!newTitle.trim()) {
+          message.warning('名称不能为空')
+          return false
+        }
         await window.api.part.rename({ id: part.id, title: newTitle.trim() })
         message.success('Part 已重命名')
         onRefresh()

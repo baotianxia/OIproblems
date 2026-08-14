@@ -29,7 +29,6 @@ function AppLayout(): JSX.Element {
 
   useEffect(() => {
     (async () => {
-      await window.api.tree.get()
       setInitialLoading(false)
       refreshTree()
     })()
@@ -63,14 +62,15 @@ function AppLayout(): JSX.Element {
     if (!node) return { parentId: undefined, hint: '将创建在根目录' }
     if (node.type === 'folder') return { parentId: node.id, hint: `将在"${node.name}"下创建` }
     if (node.type === 'sheet' || node.type === 'part') {
-      let fid = node.type === 'sheet' ? node.folderId : undefined
-      if (fid == null) {
+      if (node.folderId != null) {
         const data = await window.api.tree.get()
-        const sheet = data.sheets.find(s => s.id === node.id)
-        fid = sheet?.folder_id ?? undefined
+        const folder = data.folders.find(f => f.id === node.folderId)
+        return { parentId: node.folderId, hint: `将在"${folder?.name || ''}"下创建` }
       }
+      const data = await window.api.tree.get()
+      const sheet = data.sheets.find(s => s.id === node.id)
+      const fid = sheet?.folder_id ?? undefined
       if (fid != null) {
-        const data = await window.api.tree.get()
         const folder = data.folders.find(f => f.id === fid)
         return { parentId: fid, hint: `将在"${folder?.name || ''}"下创建` }
       }
@@ -96,7 +96,10 @@ function AppLayout(): JSX.Element {
         </div>
       ),
       onOk: async () => {
-        if (!name.trim()) return
+        if (!name.trim()) {
+          message.warning('名称不能为空')
+          return false
+        }
         await window.api.folder.create({ name: name.trim(), parentId: context.parentId })
         await refreshTree()
         message.success('文件夹已创建')
@@ -121,7 +124,10 @@ function AppLayout(): JSX.Element {
         </div>
       ),
       onOk: async () => {
-        if (!name.trim()) return
+        if (!name.trim()) {
+          message.warning('名称不能为空')
+          return false
+        }
         const result = await window.api.sheet.create({ name: name.trim(), folderId: context.parentId })
         selectNode({ id: result.id, type: 'sheet', name: name.trim(), folderId: context.parentId })
         await refreshTree()

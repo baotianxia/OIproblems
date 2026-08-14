@@ -36,13 +36,10 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
     if (!over || active.id === over.id) return
     const oldIndex = subFolders.findIndex(f => f.id === active.id)
     const newIndex = subFolders.findIndex(f => f.id === over.id)
-    if (oldIndex < 0 || newIndex < 0) return
-    if (oldIndex === newIndex) return
-    setSubFolders(prev => {
-      const next = arrayMove(prev, oldIndex, newIndex)
-      window.api.folder.reorder({ items: next.map((f, i) => ({ id: f.id, sortOrder: i })) })
-      return next
-    })
+    if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return
+    const next = arrayMove(subFolders, oldIndex, newIndex)
+    setSubFolders(next)
+    window.api.folder.reorder({ items: next.map((f, i) => ({ id: f.id, sortOrder: i })) })
     refreshTree()
   }, [subFolders, refreshTree])
 
@@ -51,13 +48,10 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
     if (!over || active.id === over.id) return
     const oldIndex = sheets.findIndex(s => s.id === active.id)
     const newIndex = sheets.findIndex(s => s.id === over.id)
-    if (oldIndex < 0 || newIndex < 0) return
-    if (oldIndex === newIndex) return
-    setSheets(prev => {
-      const next = arrayMove(prev, oldIndex, newIndex)
-      window.api.sheet.reorder({ items: next.map((s, i) => ({ id: s.id, sortOrder: i })) })
-      return next
-    })
+    if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return
+    const next = arrayMove(sheets, oldIndex, newIndex)
+    setSheets(next)
+    window.api.sheet.reorder({ items: next.map((s, i) => ({ id: s.id, sortOrder: i })) })
     refreshTree()
   }, [sheets, refreshTree])
 
@@ -226,7 +220,10 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
         />
       ),
       onOk: async () => {
-        if (!name.trim()) return
+        if (!name.trim()) {
+          message.warning('名称不能为空')
+          return false
+        }
         await window.api.folder.create({ name: name.trim(), parentId: folderId })
         message.success('文件夹已创建')
         bumpDataVersion()
@@ -249,7 +246,10 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
         />
       ),
       onOk: async () => {
-        if (!name.trim()) return
+        if (!name.trim()) {
+          message.warning('名称不能为空')
+          return false
+        }
         await window.api.sheet.create({ name: name.trim(), folderId })
         message.success('题单已创建')
         bumpDataVersion()
@@ -268,7 +268,10 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
         <AutoFocusInput defaultValue={currentName} placeholder="输入新名称" onChange={e => { newName = e.target.value }} onKeyDown={submitOnEnter} />
       ),
       onOk: async () => {
-        if (!newName.trim()) return
+        if (!newName.trim()) {
+          message.warning('名称不能为空')
+          return false
+        }
         await window.api.folder.rename({ id, name: newName.trim() })
         loadData()
         refreshTree()
@@ -302,7 +305,10 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
         <AutoFocusInput defaultValue={currentName} placeholder="输入新名称" onChange={e => { newName = e.target.value }} onKeyDown={submitOnEnter} />
       ),
       onOk: async () => {
-        if (!newName.trim()) return
+        if (!newName.trim()) {
+          message.warning('名称不能为空')
+          return false
+        }
         await window.api.sheet.rename({ id, name: newName.trim() })
         loadData()
         refreshTree()

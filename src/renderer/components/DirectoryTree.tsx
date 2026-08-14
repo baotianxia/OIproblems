@@ -176,7 +176,10 @@ export default function DirectoryTreeComponent(): JSX.Element {
           />
       ),
       onOk: async () => {
-        if (!name.trim()) return
+        if (!name.trim()) {
+          message.warning('名称不能为空')
+          return false
+        }
         await window.api.folder.create({ name: name.trim(), parentId: defaultParentId })
         await refreshTree()
         if (parentKey) setExpandedKeys(keys => Array.from(new Set([...keys, parentKey])))
@@ -204,7 +207,10 @@ export default function DirectoryTreeComponent(): JSX.Element {
         </div>
       ),
       onOk: async () => {
-        if (!name.trim()) return
+        if (!name.trim()) {
+          message.warning('名称不能为空')
+          return false
+        }
         await window.api.sheet.create({ name: name.trim(), folderId })
         await refreshTree()
         if (parentKey) setExpandedKeys(keys => Array.from(new Set([...keys, parentKey])))
@@ -228,7 +234,10 @@ export default function DirectoryTreeComponent(): JSX.Element {
           />
       ),
       onOk: async () => {
-        if (!newName.trim()) return
+        if (!newName.trim()) {
+          message.warning('名称不能为空')
+          return false
+        }
         const node = contextNodeRef.current
         if (!node) return
         if (node.type === 'folder') {

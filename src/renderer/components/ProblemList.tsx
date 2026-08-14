@@ -1,4 +1,4 @@
-import { useEffect, useCallback, useState } from 'react'
+import { useEffect, useCallback, useState, useMemo } from 'react'
 import { Checkbox, Button, Popconfirm, Input, Modal, message, theme, Tooltip, Dropdown } from 'antd'
 import type { MenuProps } from 'antd'
 import { DeleteOutlined, EditOutlined, ArrowUpOutlined, ArrowDownOutlined, CopyOutlined, LinkOutlined } from '@ant-design/icons'
@@ -34,8 +34,10 @@ export default function ProblemList({ problems, onRefresh, showReorder = true, h
     setDisplayIds(problems.map(p => p.id))
   }, [problems])
 
+  const problemById = useMemo(() => new Map(problems.map(p => [p.id, p])), [problems])
+
   const orderedProblems = displayIds
-    .map(id => problems.find(p => p.id === id))
+    .map(id => problemById.get(id))
     .filter((p): p is ProblemItem => !!p)
 
   useEffect(() => {
@@ -76,8 +78,11 @@ export default function ProblemList({ problems, onRefresh, showReorder = true, h
           onPaste={handleLinkPaste}
         />
       ),
-      onOk: async () => {
-        if (!newName.trim()) return
+onOk: async () => {
+        if (!newName.trim()) {
+          message.warning('名称不能为空')
+          return false
+        }
         await window.api.problem.update({ id, name: newName.trim() })
         bumpDataVersion()
         message.success('已修改')
