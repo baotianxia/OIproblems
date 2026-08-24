@@ -40,15 +40,26 @@ export default function ProblemList({ problems, onRefresh, showReorder = true, h
     .map(id => problemById.get(id))
     .filter((p): p is ProblemItem => !!p)
 
-  useEffect(() => {
+useEffect(() => {
     if (highlightedId == null) return
-    const el = document.getElementById(`problem-${highlightedId}`)
-    if (!el) return
-    el.scrollIntoView({ behavior: 'smooth', block: 'center' })
-    const timer = setTimeout(() => {
-      onHighlightDone?.()
-    }, 1500)
-    return () => clearTimeout(timer)
+    let cancelled = false
+    let attempts = 0
+    const tryScroll = () => {
+      if (cancelled || attempts > 10) return
+      const el = document.getElementById(`problem-${highlightedId}`)
+      if (!el) {
+        attempts++
+        setTimeout(tryScroll, 50)
+        return
+      }
+      el.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      const timer = setTimeout(() => {
+        if (!cancelled) onHighlightDone?.()
+      }, 1500)
+      return () => clearTimeout(timer)
+    }
+    tryScroll()
+    return () => { cancelled = true }
   }, [highlightedId, highlightKey])
 
   const handleToggle = async (id: number) => {

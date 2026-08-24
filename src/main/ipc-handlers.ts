@@ -504,7 +504,7 @@ export function registerIpcHandlers(): void {
     const like = "name LIKE ? ESCAPE '\\'"
     const folders = db.prepare(`SELECT id, name, parent_id, 'folder' as type FROM folders WHERE ${like}`).all(pattern) as any[]
     const sheets = db.prepare(`SELECT s.id, s.name, s.folder_id, 'sheet' as type FROM sheets s WHERE s.${like}`).all(pattern) as any[]
-    const parts = db.prepare(`SELECT p.id, p.title as name, p.sheet_id, COALESCE(s.name, '') as sheet_name, 'part' as type FROM parts p LEFT JOIN sheets s ON p.sheet_id = s.id WHERE p.${like}`).all(pattern) as any[]
+    const parts = db.prepare(`SELECT p.id, p.title as name, p.sheet_id, COALESCE(s.name, '') as sheet_name, 'part' as type FROM parts p LEFT JOIN sheets s ON p.sheet_id = s.id WHERE p.title LIKE ? ESCAPE '\\'`).all(pattern) as any[]
     const problems = db.prepare(`SELECT p.id, p.name, p.part_id, COALESCE(p.sheet_id, pt.sheet_id) as sheet_id, 'problem' as type FROM problems p LEFT JOIN parts pt ON p.part_id = pt.id WHERE p.${like}`).all(pattern) as any[]
     return { folders, sheets, parts, problems }
   })

@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useState, useCallback, useRef } from 'react'
+import { useEffect, useLayoutEffect, useState, useCallback, useRef, useMemo } from 'react'
 import { getScrollPos, setScrollPos } from './scrollCache'
 import { Typography, Button, Space, Modal, Input, message, Empty, Spin, Checkbox, Popconfirm, Dropdown } from 'antd'
 import type { MenuProps } from 'antd'
@@ -47,6 +47,15 @@ export default function SheetContent({ sheetId, activePartId, highlightProblemId
       setHighlightedProblemId(highlightProblemId)
     }
   }, [highlightProblemId, highlightKey])
+
+  const highlightPartId = useMemo(() => {
+    if (highlightProblemId == null || !data) return null
+    for (const p of data.parts) {
+      if (p.problems.some(pr => pr.id === highlightProblemId)) return p.id
+    }
+    if (data.directProblems.some(pr => pr.id === highlightProblemId)) return null
+    return null
+  }, [highlightProblemId, data])
 
   useEffect(() => {
     if (!data || activePartId == null) return
@@ -451,6 +460,7 @@ export default function SheetContent({ sheetId, activePartId, highlightProblemId
                 selectedProblemIds={selectedProblemIds}
                 onTogglePart={handleTogglePart}
                 onToggleProblem={handleToggleProblem}
+                forceExpand={part.id === highlightPartId}
                 index={index}
                 total={data.parts.length}
                 onMoveUp={id => handlePartMove(id, -1)}

@@ -27,11 +27,13 @@ interface Props {
   total?: number
   onMoveUp?: (partId: number) => void
   onMoveDown?: (partId: number) => void
+  forceExpand?: boolean
 }
 
-export default function PartSection({ part, onRefresh, onAddProblem, selected, highlighted, domRef, highlightedProblemId, onHighlightDone, highlightKey, onSelect, selectMode, partSelected, selectedProblemIds, onTogglePart, onToggleProblem, index, total, onMoveUp, onMoveDown }: Props): JSX.Element {
+export default function PartSection({ part, onRefresh, onAddProblem, selected, highlighted, domRef, highlightedProblemId, onHighlightDone, highlightKey, onSelect, selectMode, partSelected, selectedProblemIds, onTogglePart, onToggleProblem, index, total, onMoveUp, onMoveDown, forceExpand }: Props): JSX.Element {
   const { token } = theme.useToken()
   const [collapsed, setCollapsed] = useState(false)
+  const effectiveCollapsed = forceExpand ? false : collapsed
   const rate = part.totalProblems > 0
     ? Math.round((part.completedProblems / part.totalProblems) * 100) : 0
 
@@ -114,7 +116,7 @@ export default function PartSection({ part, onRefresh, onAddProblem, selected, h
           onClick={() => setCollapsed(!collapsed)}
         >
           <Typography.Title level={5} style={{ margin: 0 }}>
-            {collapsed ? '▶' : '▼'} {part.title}
+            {effectiveCollapsed ? '▶' : '▼'} {part.title}
           </Typography.Title>
           {part.totalProblems > 0 && (
             <Typography.Text type="secondary" style={{ fontSize: 12 }}>
@@ -140,7 +142,7 @@ export default function PartSection({ part, onRefresh, onAddProblem, selected, h
           </Popconfirm>
         </div>
       </div>
-      {!collapsed && (
+      {!effectiveCollapsed && (
         <ProblemList problems={part.problems} onRefresh={onRefresh} highlightedId={highlightedProblemId} onHighlightDone={onHighlightDone} highlightKey={highlightKey} selectMode={selectMode} selectedIds={selectedProblemIds} onToggleSelect={onToggleProblem} />
       )}
     </div>

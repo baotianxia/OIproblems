@@ -142,7 +142,7 @@ function AppLayout(): JSX.Element {
       message.info('没有未完成的题目')
       return
     }
-    selectNode({ id: result.sheet_id, type: 'sheet', name: result.name, highlightProblemId: result.id })
+    selectNode({ id: result.sheet_id, type: 'sheet', name: result.name, highlightProblemId: result.id, highlightKey: Date.now() })
   }
 
   const renderContent = () => {
