@@ -44,9 +44,12 @@ app.whenReady().then(() => {
     optimizer.watchWindowShortcuts(window)
   })
 
-  initDatabase()
-  registerIpcHandlers()
   createWindow()
+
+  setImmediate(() => {
+    initDatabase()
+    registerIpcHandlers()
+  })
 
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {

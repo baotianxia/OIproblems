@@ -153,8 +153,8 @@ export default function RootContent(): JSX.Element {
       onOk: async () => {
         if (!newName.trim()) { message.warning('名称不能为空'); return false }
         await window.api.folder.rename({ id, name: newName.trim() })
-        loadData()
-        refreshTree()
+        await loadData()
+        await refreshTree()
         message.success('已重命名')
       }
     })
@@ -185,8 +185,8 @@ export default function RootContent(): JSX.Element {
       onOk: async () => {
         if (!newName.trim()) { message.warning('名称不能为空'); return false }
         await window.api.sheet.rename({ id, name: newName.trim() })
-        loadData()
-        refreshTree()
+        await loadData()
+        await refreshTree()
         message.success('已重命名')
       }
     })

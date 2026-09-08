@@ -219,7 +219,7 @@ export default function DirectoryTreeComponent(): JSX.Element {
     })
   }
 
-  const renameItem = () => {
+const renameItem = () => {
     const node = contextNodeRef.current
     if (!node) return
     let newName = ''
@@ -227,7 +227,8 @@ export default function DirectoryTreeComponent(): JSX.Element {
       title: '重命名',
       autoFocusButton: null,
       content: (
-<AutoFocusInput
+        <AutoFocusInput
+            defaultValue={node.name}
             placeholder="输入新名称"
             onChange={e => { newName = e.target.value }}
             onKeyDown={submitOnEnter}
@@ -248,6 +249,7 @@ export default function DirectoryTreeComponent(): JSX.Element {
           await window.api.part.rename({ id: node.id, title: newName.trim() })
         }
         await refreshTree()
+        bumpContentReload()
         message.success('已重命名')
       }
     })
