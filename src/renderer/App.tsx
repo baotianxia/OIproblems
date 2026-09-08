@@ -8,6 +8,7 @@ import type { SelectedNode } from './types'
 import DirectoryTree from './components/DirectoryTree'
 import SheetContent from './components/SheetContent'
 import FolderContent from './components/FolderContent'
+import RootContent from './components/RootContent'
 import SearchPanel from './components/SearchPanel'
 import MarkdownImport from './components/MarkdownImport'
 import OperationLog from './components/OperationLog'
@@ -147,12 +148,7 @@ function AppLayout(): JSX.Element {
 
   const renderContent = () => {
     if (!selectedNode) {
-      return (
-        <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', height: '100%', color: token.colorTextQuaternary, gap: 16 }}>
-          <Typography.Text type="secondary">选择一个文件夹或题单开始</Typography.Text>
-          <Button icon={<ThunderboltOutlined />} onClick={() => handleRandomProblem()}>全库随机跳题</Button>
-        </div>
-      )
+      return <RootContent />
     }
     if (selectedNode.type === 'sheet') {
       return <SheetContent
