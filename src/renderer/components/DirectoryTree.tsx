@@ -239,8 +239,6 @@ const renameItem = () => {
           message.warning('名称不能为空')
           return false
         }
-        const node = contextNodeRef.current
-        if (!node) return
         if (node.type === 'folder') {
           await window.api.folder.rename({ id: node.id, name: newName.trim() })
         } else if (node.type === 'sheet') {
