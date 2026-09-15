@@ -222,7 +222,7 @@ export default function DirectoryTreeComponent(): JSX.Element {
 const renameItem = () => {
     const node = contextNodeRef.current
     if (!node) return
-    let newName = ''
+    let newName = node.name ?? ''
     Modal.confirm({
       title: '重命名',
       autoFocusButton: null,

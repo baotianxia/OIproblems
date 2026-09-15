@@ -40,7 +40,7 @@ export default function PartSection({ part, onRefresh, onAddProblem, selected, h
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id: part.id, disabled: !!selectMode })
 
   const handleRename = () => {
-    let newTitle = ''
+    let newTitle = part.title
     Modal.confirm({
       title: '重命名 Part',
       autoFocusButton: null,

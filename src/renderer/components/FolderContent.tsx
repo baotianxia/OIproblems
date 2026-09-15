@@ -286,7 +286,7 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
   }
 
   const renameFolder = (id: number, currentName: string) => {
-    let newName = ''
+    let newName = currentName
     Modal.confirm({
       title: '重命名文件夹',
       autoFocusButton: null,
@@ -323,7 +323,7 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
   }
 
   const renameSheet = (id: number, currentName: string) => {
-    let newName = ''
+    let newName = currentName
     Modal.confirm({
       title: '重命题单',
       autoFocusButton: null,
