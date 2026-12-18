@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react'
+import { useState, useEffect, useCallback, lazy, Suspense } from 'react'
 import { ConfigProvider, theme, Layout, Typography, Spin, Button, message, Modal, Space, Switch } from 'antd'
 import { FolderAddOutlined, OrderedListOutlined, ImportOutlined, ExportOutlined, SunOutlined, MoonOutlined, ThunderboltOutlined, HistoryOutlined } from '@ant-design/icons'
 import { submitOnEnter } from './utils'
@@ -6,19 +6,26 @@ import { AutoFocusInput } from './components/AutoFocusInput'
 import { AppProvider, useAppContext } from './context/AppContext'
 import type { SelectedNode } from './types'
 import DirectoryTree from './components/DirectoryTree'
-import SheetContent from './components/SheetContent'
-import FolderContent from './components/FolderContent'
-import RootContent from './components/RootContent'
 import SearchPanel from './components/SearchPanel'
-import MarkdownImport from './components/MarkdownImport'
-import OperationLog from './components/OperationLog'
+
+// Heavy views are split into their own chunks so the sidebar can paint before they load.
+const RootContent = lazy(() => import('./components/RootContent'))
+const SheetContent = lazy(() => import('./components/SheetContent'))
+const FolderContent = lazy(() => import('./components/FolderContent'))
+const MarkdownImport = lazy(() => import('./components/MarkdownImport'))
+const OperationLog = lazy(() => import('./components/OperationLog'))
 
 const { Sider, Content } = Layout
 
+const contentFallback = (
+  <div style={{ display: 'flex', justifyContent: 'center', marginTop: 80 }}>
+    <Spin />
+  </div>
+)
+
 function AppLayout(): JSX.Element {
-  const { selectedNode, refreshTree, selectNode, treeVersion, dataVersion, isDark, toggleTheme, bumpDataVersion, bumpContentReload } = useAppContext()
+  const { selectedNode, refreshTree, selectNode, treeVersion, dataVersion, isDark, toggleTheme, bumpDataVersion, bumpContentReload, ensureTreeData } = useAppContext()
   const { token } = theme.useToken()
-  const [initialLoading, setInitialLoading] = useState(true)
   const [mdImportVisible, setMdImportVisible] = useState(false)
   const [opLogVisible, setOpLogVisible] = useState(false)
   const [globalStats, setGlobalStats] = useState<GlobalStats | null>(null)
@@ -29,15 +36,10 @@ function AppLayout(): JSX.Element {
   }, [])
 
   useEffect(() => {
-    (async () => {
-      setInitialLoading(false)
-      refreshTree()
-    })()
-  }, [])
-
-  useEffect(() => {
-    loadGlobalStats()
-  }, [loadGlobalStats, treeVersion, dataVersion])
+    // Wait for the (possibly still initializing) database before querying stats,
+    // and refresh the stats whenever the tree or data changes.
+    ensureTreeData().then(() => loadGlobalStats()).catch(() => {})
+  }, [loadGlobalStats, treeVersion, dataVersion, ensureTreeData])
 
   useEffect(() => {
     const root = document.documentElement
@@ -64,11 +66,11 @@ function AppLayout(): JSX.Element {
     if (node.type === 'folder') return { parentId: node.id, hint: `将在"${node.name}"下创建` }
     if (node.type === 'sheet' || node.type === 'part') {
       if (node.folderId != null) {
-        const data = await window.api.tree.get()
+        const data = await ensureTreeData()
         const folder = data.folders.find(f => f.id === node.folderId)
         return { parentId: node.folderId, hint: `将在"${folder?.name || ''}"下创建` }
       }
-      const data = await window.api.tree.get()
+      const data = await ensureTreeData()
       const sheet = data.sheets.find(s => s.id === node.id)
       const fid = sheet?.folder_id ?? undefined
       if (fid != null) {
@@ -78,7 +80,7 @@ function AppLayout(): JSX.Element {
       return { parentId: undefined, hint: '将创建在根目录' }
     }
     return { parentId: undefined, hint: '将创建在根目录' }
-  }, [])
+  }, [ensureTreeData])
 
   const handleNewFolder = async () => {
     const context = await getParentContext(selectedNode)
@@ -178,14 +180,6 @@ function AppLayout(): JSX.Element {
     )
   }
 
-  if (initialLoading) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', height: '100vh', background: token.colorBgContainer }}>
-        <Spin size="large" />
-      </div>
-    )
-  }
-
   return (
     <Layout style={{ height: '100vh', background: token.colorBgContainer }}>
       <Sider width={320} style={{ background: token.colorBgContainer, borderRight: `1px solid ${token.colorBorderSecondary}` }}>
@@ -226,16 +220,24 @@ function AppLayout(): JSX.Element {
             selectNode({ id: selectedNode.id, type: 'sheet', name: selectedNode.name, folderId: selectedNode.folderId })
           }
         }}>
-          {renderContent()}
+          <Suspense fallback={contentFallback}>{renderContent()}</Suspense>
         </Content>
       </Layout>
-      <MarkdownImport
-        visible={mdImportVisible}
-        onClose={() => setMdImportVisible(false)}
-        selectedNode={selectedNode}
-        onImported={() => { refreshTree(); bumpDataVersion(); bumpContentReload(); setMdImportVisible(false); loadGlobalStats() }}
-      />
-      <OperationLog visible={opLogVisible} onClose={() => setOpLogVisible(false)} />
+      {mdImportVisible && (
+        <Suspense fallback={null}>
+          <MarkdownImport
+            visible={mdImportVisible}
+            onClose={() => setMdImportVisible(false)}
+            selectedNode={selectedNode}
+            onImported={() => { refreshTree(); bumpDataVersion(); bumpContentReload(); setMdImportVisible(false); loadGlobalStats() }}
+          />
+        </Suspense>
+      )}
+      {opLogVisible && (
+        <Suspense fallback={null}>
+          <OperationLog visible={opLogVisible} onClose={() => setOpLogVisible(false)} />
+        </Suspense>
+      )}
     </Layout>
   )
 }

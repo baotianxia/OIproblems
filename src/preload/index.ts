@@ -74,7 +74,8 @@ const api = {
       ipcRenderer.invoke('folder:batchDelete', params)
   },
   tree: {
-    get: () => ipcRenderer.invoke('tree:get')
+    get: () => ipcRenderer.invoke('tree:get'),
+    getBasic: () => ipcRenderer.invoke('tree:getBasic')
   },
   stats: {
     global: () => ipcRenderer.invoke('stats:global'),

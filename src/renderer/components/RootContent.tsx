@@ -19,7 +19,7 @@ export default function RootContent(): JSX.Element {
   const [selectMode, setSelectMode] = useState(false)
   const [selectedFolderIds, setSelectedFolderIds] = useState<Set<number>>(new Set())
   const [selectedSheetIds, setSelectedSheetIds] = useState<Set<number>>(new Set())
-  const { selectNode, refreshTree, isDark, bumpDataVersion, contentReloadSignal } = useAppContext()
+  const { selectNode, refreshTree, isDark, bumpDataVersion, contentReloadSignal, ensureTreeData } = useAppContext()
   const [moveTarget, setMoveTarget] = useState<{
     type: 'folder' | 'sheet'
     id?: number
@@ -34,7 +34,7 @@ export default function RootContent(): JSX.Element {
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const data = await window.api.tree.get()
+      const data = await ensureTreeData()
       setSubFolders(data.folders.filter(f => f.parent_id == null))
       setSheets(data.sheets.filter(s => s.folder_id == null))
       const s = await window.api.stats.global()
@@ -42,7 +42,7 @@ export default function RootContent(): JSX.Element {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [ensureTreeData])
 
   useEffect(() => {
     loadData()

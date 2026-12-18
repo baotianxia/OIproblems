@@ -51,7 +51,7 @@ export default function MoveModal({ visible, type, itemName, excludeId, excludeI
     if (!visible) return
     setLoading(true)
     setConfirmTarget(null)
-    window.api.tree.get().then(data => {
+    window.api.tree.getBasic().then(data => {
       setFolders(data.folders)
       const keys: React.Key[] = []
       const collect = (nodes: FolderNode[]) => {

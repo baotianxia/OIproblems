@@ -22,17 +22,25 @@ interface TreeNode {
 export function registerIpcHandlers(): void {
   const db = getDb()
 
-  db.prepare('DELETE FROM operation_log WHERE id NOT IN (SELECT id FROM operation_log ORDER BY id DESC LIMIT 100)').run()
-  db.prepare(`
-    DELETE FROM ui_state
-    WHERE key LIKE 'scrollPos_sheet_%'
-      AND CAST(REPLACE(key, 'scrollPos_sheet_', '') AS INTEGER) NOT IN (SELECT id FROM sheets)
-  `).run()
-  db.prepare(`
-    DELETE FROM ui_state
-    WHERE key LIKE 'scrollPos_folder_%'
-      AND CAST(REPLACE(key, 'scrollPos_folder_', '') AS INTEGER) NOT IN (SELECT id FROM folders)
-  `).run()
+  // Maintenance queries are not needed before the first render. Defer them so
+  // they don't compete with the renderer's initial data fetch.
+  setTimeout(() => {
+    try {
+      db.prepare('DELETE FROM operation_log WHERE id NOT IN (SELECT id FROM operation_log ORDER BY id DESC LIMIT 100)').run()
+      db.prepare(`
+        DELETE FROM ui_state
+        WHERE key LIKE 'scrollPos_sheet_%'
+          AND CAST(REPLACE(key, 'scrollPos_sheet_', '') AS INTEGER) NOT IN (SELECT id FROM sheets)
+      `).run()
+      db.prepare(`
+        DELETE FROM ui_state
+        WHERE key LIKE 'scrollPos_folder_%'
+          AND CAST(REPLACE(key, 'scrollPos_folder_', '') AS INTEGER) NOT IN (SELECT id FROM folders)
+      `).run()
+    } catch {
+      // Ignore cleanup failures (e.g. app is quitting).
+    }
+  }, 2000)
 
   const logOperation = (description: string, snapshot: any[]): void => {
     db.prepare('INSERT INTO operation_log (description, snapshot) VALUES (?, ?)').run(description, JSON.stringify(snapshot))
@@ -425,6 +433,13 @@ export function registerIpcHandlers(): void {
     const parts = db.prepare('SELECT * FROM parts ORDER BY sort_order, id').all() as PartRow[]
     const problems = db.prepare('SELECT id, name, part_id, sheet_id, completed, created_at, drag_order FROM problems ORDER BY sort_order, id').all() as ProblemRow[]
     return { folders, sheets, parts, problems }
+  })
+
+  ipcMain.handle('tree:getBasic', () => {
+    const folders = db.prepare('SELECT id, name, description, parent_id, created_at, drag_order FROM folders ORDER BY COALESCE(parent_id, 0), sort_order, id').all() as FolderRow[]
+    const sheets = db.prepare('SELECT id, name, description, folder_id, created_at, drag_order FROM sheets ORDER BY sort_order, id').all() as SheetRow[]
+    const parts = db.prepare('SELECT * FROM parts ORDER BY sort_order, id').all() as PartRow[]
+    return { folders, sheets, parts }
   })
 
   ipcMain.handle('sheet:getById', (_e, { id }: { id: number }) => {

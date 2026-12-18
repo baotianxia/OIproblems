@@ -16,7 +16,9 @@ function createWindow(): void {
     autoHideMenuBar: true,
     webPreferences: {
       preload: join(__dirname, '../preload/index.js'),
-      sandbox: false
+      sandbox: false,
+      // Cache compiled JS immediately so subsequent launches skip parse/compile work.
+      v8CacheOptions: 'bypassHeatCheck'
     }
   })
 

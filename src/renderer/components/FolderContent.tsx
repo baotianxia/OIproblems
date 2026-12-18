@@ -26,7 +26,7 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
   const [selectMode, setSelectMode] = useState(false)
   const [selectedFolderIds, setSelectedFolderIds] = useState<Set<number>>(new Set())
   const [selectedSheetIds, setSelectedSheetIds] = useState<Set<number>>(new Set())
-  const { selectNode, refreshTree, isDark, bumpDataVersion, contentReloadSignal } = useAppContext()
+  const { selectNode, refreshTree, isDark, bumpDataVersion, contentReloadSignal, ensureTreeData } = useAppContext()
   const [moveTarget, setMoveTarget] = useState<{
     type: 'folder' | 'sheet'
     id?: number
@@ -136,7 +136,7 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
   const loadData = useCallback(async () => {
     setLoading(true)
     try {
-      const data = await window.api.tree.get()
+      const data = await ensureTreeData()
       const folder = data.folders.find(f => f.id === folderId)
       if (folder) {
         setFolderName(folder.name)
@@ -154,7 +154,7 @@ export default function FolderContent({ folderId }: Props): JSX.Element {
     } finally {
       setLoading(false)
     }
-  }, [folderId])
+  }, [folderId, ensureTreeData])
 
   useEffect(() => {
     loadData()

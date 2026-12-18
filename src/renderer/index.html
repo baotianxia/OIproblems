@@ -12,6 +12,15 @@
       ::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb, #c1c1c1); border-radius: 4px; }
       ::-webkit-scrollbar-thumb:hover { background: var(--scrollbar-thumb-hover, #a1a1a1); }
     </style>
+    <script>
+      // Apply the saved theme before React mounts to avoid a light flash.
+      try {
+        if (localStorage.getItem('theme') === 'dark') {
+          document.documentElement.style.background = '#141414'
+          document.documentElement.style.colorScheme = 'dark'
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root">

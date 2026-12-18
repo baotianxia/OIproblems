@@ -1,14 +1,19 @@
-import Database from 'better-sqlite3'
+import type Database from 'better-sqlite3'
 import { app } from 'electron'
 import { join } from 'path'
 
 let db: Database.Database
 
+const SCHEMA_VERSION = 1
+
 export function initDatabase(): void {
+  // Require the native module lazily: the window can start loading the renderer
+  // while the (slow) better-sqlite3 binding is still being initialized.
+  const DatabaseCtor = require('better-sqlite3') as typeof import('better-sqlite3')
   const userDataPath = app.getPath('userData')
   const dbPath = join(userDataPath, 'todolist.db')
 
-  db = new Database(dbPath)
+  db = new DatabaseCtor(dbPath)
   db.pragma('journal_mode = WAL')
   db.pragma('foreign_keys = ON')
 
@@ -16,6 +21,11 @@ export function initDatabase(): void {
 }
 
 function createTables(): void {
+  // Once the schema has been migrated, skip all the PRAGMA/migration checks
+  // on subsequent launches.
+  const currentVersion = db.pragma('user_version', { simple: true }) as number
+  if (currentVersion >= SCHEMA_VERSION) return
+
   db.exec(`
     CREATE TABLE IF NOT EXISTS folders (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -110,6 +120,8 @@ function createTables(): void {
     db.exec("ALTER TABLE sheets ADD COLUMN drag_order INTEGER DEFAULT 0")
     db.exec('UPDATE sheets SET drag_order = sort_order')
   }
+
+  db.pragma(`user_version = ${SCHEMA_VERSION}`)
 }
 
 export function getDb(): Database.Database {

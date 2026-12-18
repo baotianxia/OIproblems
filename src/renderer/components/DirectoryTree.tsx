@@ -80,7 +80,7 @@ function buildTreeData(
 }
 
 export default function DirectoryTreeComponent(): JSX.Element {
-  const { selectNode, treeVersion, refreshTree, selectedNode, bumpContentReload } = useAppContext()
+  const { selectNode, treeVersion, refreshTree, selectedNode, bumpContentReload, ensureTreeData } = useAppContext()
   const [treeNodes, setTreeNodes] = useState<TreeNode[]>([])
   const [expandedKeys, setExpandedKeys] = useState<React.Key[]>([])
   const contextNodeRef = useRef<{ key: string; type: string; id: number; name?: string; parent_id?: number | null; folder_id?: number; sheet_id?: number } | null>(null)
@@ -93,7 +93,7 @@ export default function DirectoryTreeComponent(): JSX.Element {
   }, [])
 
   const loadTree = useCallback(async () => {
-    const data = await window.api.tree.get()
+    const data = await ensureTreeData()
     const nodes = buildTreeData(data.folders, data.sheets, data.parts)
     setTreeNodes(nodes)
 
@@ -115,7 +115,7 @@ export default function DirectoryTreeComponent(): JSX.Element {
         persistExpandedKeys(keys)
       }
     }
-  }, [persistExpandedKeys])
+  }, [persistExpandedKeys, ensureTreeData])
 
   useEffect(() => {
     loadTree()

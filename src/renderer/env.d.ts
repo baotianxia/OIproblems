@@ -43,6 +43,7 @@ interface ApiType {
   }
   tree: {
     get(): Promise<TreeData>
+    getBasic(): Promise<TreeBasicData>
   }
   stats: {
     global(): Promise<GlobalStats>
@@ -75,6 +76,12 @@ interface TreeData {
   sheets: SheetItem[]
   parts: PartItem[]
   problems: ProblemItem[]
+}
+
+interface TreeBasicData {
+  folders: FolderItem[]
+  sheets: SheetItem[]
+  parts: PartItem[]
 }
 
 interface FolderItem {
